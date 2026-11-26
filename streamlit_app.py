@@ -269,6 +269,7 @@ PROMPT_TEMPLATES = {
             ("各分群人數(metric)", "建 metric 型行動資料『各分群人數』,彙總各分群客戶數。"),
             ("自訂 SQL 匯出(sql)", "建 sql 型行動資料『<名稱>』,建在資料來源『<資料來源名>』上,用這段我自己寫的 SQL 當輸出:<你的 SQL>(FROM 用真實存在的表 / 欄位,大小寫混合的名稱加雙引號)。"),
             ("商品銷售明細(sql)", "建 sql 型行動資料『商品銷售明細』,用 SQL 輸出 <商品、數量、金額> 明細。"),
+            ("〔自訂屬性〕欄位名稱改用屬性值", "把行動資料『<名稱,類型要是 trait(名單)或 metric(指標)>』的 <擇一:標籤欄位,或指標欄位(只有 metric 型有)> 名稱改用自訂屬性『<屬性名,例如 代號>』的值(沒填這個屬性的照用原名)。改之前先告訴我哪些欄會改名、哪些讀這個行動資料的同步會受影響,等我確認再存;存好後告訴我實際改了哪些欄名,以及哪些欄因為和別的欄同名而保留原名。"),
             ("落地成實體表(materialization=table)", "建 trait 型行動資料『客戶輪廓(每日更新)』,把它 materialization 設成 table(落地成實體表、可排程更新),輸出 <姓名、總消費、分群>。"),
         ],
         "📮 同步目的地(要匯出去哪)": [
@@ -295,6 +296,7 @@ PROMPT_TEMPLATES = {
             ("跟著來源自動更新(follow_refresh)", "把『客戶輪廓』同步到『每日名單匯出』,設成來源資料一更新就跟著送(follow_refresh)。"),
             ("先不排程、只手動觸發(none)", "把『客戶輪廓』同步到『每日名單匯出』,先不要排程(none),我要送的時候再手動觸發。"),
             ("失敗自動重試", "把『客戶輪廓』同步到『每日名單匯出』,執行失敗的話自動重試 <2> 次,每次間隔 <10> 分鐘。"),
+            ("〔自訂屬性〕欄位名稱改用標籤屬性值", "把同步『<同步名稱,來源要是分群、目的地要能自訂欄位名稱>』的標籤欄位名稱改用標籤的自訂屬性『<屬性名,例如 英文名稱>』的值(沒填的標籤照用標籤名稱,我自己改過名稱的欄不要動)。存好後告訴我哪些欄改了名稱。"),
             ("加一個計算欄位再送", "把『客戶輪廓』同步到『每日名單匯出』,另外加一個輸出欄位『全名』=用公式把 <名欄位> 和 <姓欄位> 串起來。"),
             ("現在就手動送一次(會真的送出)", "現在就把『每日名單匯出』這個同步手動執行一次——注意這會真的把資料送到目的地。"),
             ("看同步執行結果", "『每日名單匯出』這個同步最近幾次執行的結果如何?成功還是失敗、各送了多少列?"),
@@ -445,6 +447,7 @@ PROMPT_TEMPLATES = {
             ("Segment Sizes (metric)", "Build a metric Action Dataset 'Segment Sizes' rolling up the customer count per segment."),
             ("Custom-SQL export (sql)", "Build a sql Action Dataset '<name>' on data source '<data source name>' using this SQL I write: <your SQL> (FROM real tables/columns; double-quote mixed-case names)."),
             ("Product Sales Detail (sql)", "Build a sql Action Dataset 'Product Sales Detail' outputting <product, quantity, amount> via SQL."),
+            ("[custom attribute] Column names from an attribute", "Name the <one of: trait columns, or metric columns (metric type only)> of the action dataset '<name, of type trait or metric>' by the custom attribute '<attribute name, e.g. Code>' (a column whose record has no value for it keeps its name). Before changing it, tell me which columns get renamed and which syncs reading this action dataset are affected, and wait for my OK before saving; after saving, tell me which column names actually changed and which columns kept their own names because they clashed with another column."),
             ("Materialized as a table (materialization=table)", "Build a trait Action Dataset 'Customer Profile (daily)' with materialization = table (physically materialized, schedulable), outputting <name, total spend, segment>."),
         ],
         "📮 Destination (where to export)": [
@@ -471,6 +474,7 @@ PROMPT_TEMPLATES = {
             ("Follow the source (follow_refresh)", "Sync 'Customer Profile' to 'Daily List Export', set to send whenever the source data refreshes (follow_refresh)."),
             ("No schedule, manual only (none)", "Sync 'Customer Profile' to 'Daily List Export' with no schedule (none) — I'll trigger it manually when I want to send."),
             ("Retry a failed run", "Sync 'Customer Profile' to 'Daily List Export', retrying <2> more times if a run fails, waiting <10> minutes between attempts."),
+            ("[custom attribute] Column names from a trait attribute", "Name the trait columns of the sync '<sync name, one whose source is a segment and whose destination accepts custom column names>' by the trait custom attribute '<attribute name, e.g. English Name>' (a trait with no value keeps its name; leave any column I named myself as it is). After saving, tell me which columns were renamed."),
             ("Add a computed column then send", "Sync 'Customer Profile' to 'Daily List Export', plus one extra output column 'Full Name' = a formula concatenating <first name column> and <last name column>."),
             ("Send it now, manually (this really sends)", "Trigger the 'Daily List Export' sync once, right now — note this actually sends the data to the destination."),
             ("Check sync run results", "How did the last few runs of the 'Daily List Export' sync go — succeeded or failed, and how many rows each?"),
