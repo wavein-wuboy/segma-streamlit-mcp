@@ -28,6 +28,7 @@ from pydantic_ai.toolsets import FunctionToolset
 
 from agent_runtime import (
     EAGER_TOOLS,
+    LOOKALIKE_TOOLS,
     _defer_non_eager,
     eager_tools,
     is_destructive,
@@ -187,6 +188,10 @@ def test_eager_tools_env_override(monkeypatch=None):
         assert eager_tools() == EAGER_TOOLS                  # 預設用內建清單
         os.environ["SEGMA_EAGER_TOOLS"] = "create_dim, list_dims"
         assert eager_tools() == frozenset({"create_dim", "list_dims"})
+        # 列了看起來能做的工具,真正該用的會自動補上(#1058)。
+        os.environ["SEGMA_EAGER_TOOLS"] = "get_action_dataset_data,list_dims"
+        assert eager_tools() == frozenset({"get_action_dataset_data", "list_dims",
+                                           "search_action_dataset_data", "get_action_dataset_count"})
         os.environ["SEGMA_EAGER_TOOLS"] = "NONE"
         assert eager_tools() is None                          # 全部延後
     finally:
@@ -230,6 +235,22 @@ def test_eager_list_holds_nothing_the_system_prompt_forbids():
     )
     overlap = forbidden & EAGER_TOOLS
     assert overlap == set(), f"提示詞叫 agent 不要用,卻每輪送它的 schema:{overlap}"
+
+
+def test_lookalike_tools_bring_the_real_ones():
+    """一件事只要有一個看起來能做的工具會送完整定義,真正做那件事的工具也要送。
+
+    gpt-4o 會用它看得到的工具:找人時用 get_action_dataset_data 讀一頁就說「沒有找到」,
+    算總數時讀到一頁的 row_count 就當成總數(wavein/segma-frontend#1058)。"""
+    assert LOOKALIKE_TOOLS, "對照表空了,這條測試就什麼都沒守"
+    missing = {
+        lookalike: sorted(real - EAGER_TOOLS)
+        for lookalike, real in LOOKALIKE_TOOLS.items()
+        if lookalike in EAGER_TOOLS and not real <= EAGER_TOOLS
+    }
+    assert missing == {}, f"看起來能做的工具在 eager 清單,真正該用的卻被延後:{missing}"
+    # 對照表的 key 都要真的在清單裡,不然那一行永遠不會被檢查。
+    assert set(LOOKALIKE_TOOLS) <= EAGER_TOOLS, set(LOOKALIKE_TOOLS) - EAGER_TOOLS
 
 
 OPENAI_MAX_TOOLS = 128
@@ -394,6 +415,7 @@ if __name__ == "__main__":
                test_eager_tools_are_sent_up_front_and_the_rest_deferred,
                test_none_defers_everything, test_deferring_removes_no_tool,
                test_eager_tools_env_override, test_every_eager_tool_is_non_destructive,
+               test_lookalike_tools_bring_the_real_ones,
                test_eager_set_stays_under_the_openai_tool_cap,
                test_eager_list_holds_nothing_the_system_prompt_forbids,
                test_deferred_schemas_never_reach_the_wire,

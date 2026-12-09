@@ -77,6 +77,7 @@ def _approval_required(ctx: Any, tool_def: Any, tool_args: dict[str, Any]) -> bo
 # 用」,不是「提示詞提到它」。
 #
 # 效果:eager 35 個 = 27,162 tok;延後 117 個 = **每一輪省 22,746 tok(45.6%)**。
+# (2026-08 的量測;2026-12-09 加了 4 個,o200k 計約多 1,320 tok。)
 #
 # 用 SEGMA_EAGER_TOOLS 覆寫(逗號分隔);設成 `none` 表示全部延後(最省,但每種資源
 # 第一次用都要多一輪搜尋)。
@@ -99,9 +100,34 @@ EAGER_TOOLS = frozenset({
     # trait 佔 68.8%)。需要時它仍然搜得到。
     "get_segment_data", "get_trait_data", "get_action_dataset_data",
     "get_feature_store_data",
+    # 找特定的列、算總數、看指標值:真正做這幾件事的工具(見下面 LOOKALIKE_TOOLS)。
+    "search_action_dataset_data", "get_action_dataset_count", "get_segment_count",
+    "get_metric_data",
     # schema 重抓與啟動同步
     "refresh_data_source_schema", "trigger_sync",
 })
+
+
+# 看起來能做、其實做不到的 eager 工具 → 真正該用的工具。後者必須也在 EAGER_TOOLS。
+#
+# 弱模型會用它看得到完整定義的工具,即使那個工具做不到這件事;正確的工具被延後時,
+# 它不會先去搜,而是用看得到的那個交出錯的答案,而且不會說它不確定。
+# 2026-12-09 實測 gpt-4o(wavein/segma-frontend#1058):
+#   - 問「提供張靜雯的聯絡方式」:它用 get_action_dataset_data 讀 10 筆、100 筆,
+#     回答「沒有找到」——找特定的列要用 search_action_dataset_data。
+#   - 問「總共有幾個人」:它用 get_action_dataset_data 拿 1 筆,讀 `row_count: 1`
+#     回答「1 個人」,5 次全錯;看得到 get_action_dataset_count 後 10 次全對。
+# 所以清單以「事情」為單位檢查,不是以工具:一件事只要有一個看起來能做的工具在
+# 清單裡,真正做那件事的工具也得在。測試 test_lookalike_tools_bring_the_real_ones
+# 守這條。
+LOOKALIKE_TOOLS: dict[str, frozenset[str]] = {
+    # 讀一頁 ≠ 找特定的列;一頁的 row_count ≠ 總數。
+    "get_action_dataset_data": frozenset({"search_action_dataset_data", "get_action_dataset_count"}),
+    # 以下兩行是比照上面推論的,沒有實測。
+    "get_segment_data": frozenset({"get_segment_count"}),
+    # 指標清單只有定義,沒有算出來的值(範本「看某指標的值」)。
+    "list_metrics": frozenset({"get_metric_data"}),
+}
 
 
 def eager_tools() -> frozenset[str] | None:
@@ -111,7 +137,9 @@ def eager_tools() -> frozenset[str] | None:
         return EAGER_TOOLS
     if raw.lower() == "none":
         return None
-    return frozenset(n.strip() for n in raw.split(",") if n.strip())
+    names = frozenset(n.strip() for n in raw.split(",") if n.strip())
+    # 覆寫清單也守 LOOKALIKE_TOOLS:列了看起來能做的工具,就補上真正做那件事的。
+    return names.union(*(real for lookalike, real in LOOKALIKE_TOOLS.items() if lookalike in names))
 
 
 def _defer_non_eager(eager: frozenset[str] | None):
