@@ -122,7 +122,7 @@ curl -sk -X POST https://localhost:1443/api/auth/login \
 | env | `SEGMA_MCP_URL` | segma-mcp 的 `/mcp` 端點。沒設會嘗試由 `SEGMA_ACCESS_URL` 推導 `<url>/mcp`,再不行就畫面輸入 |
 | env | `SEGMA_MCP_VERIFY_TLS` | 預設 `false`(dev/test stack 是 self-signed)。正式憑證設 `true` |
 | env | `LLM_API_KEY` / `LLM_MODEL` / `LLM_BASE_URL` | OpenAI 相容 LLM;缺的畫面補。model 預設 `gpt-4o` |
-| env | `SEGMA_EAGER_TOOLS` | 哪些工具一開始就送完整 schema(逗號分隔)。預設用 `agent_runtime.EAGER_TOOLS`;設 `none` 表示全部延後。見[工具定義的送出成本](#工具定義的送出成本) |
+| env | `SEGMA_EAGER_TOOLS` | 哪些工具一開始就送完整 schema(逗號分隔)。預設用 `agent_runtime.EAGER_TOOLS`;設 `none` 表示全部延後。列了看起來能做、其實做不到的工具(例如 `get_action_dataset_data`)時,真正該用的會自動補上(`LOOKALIKE_TOOLS`)。見[工具定義的送出成本](#工具定義的送出成本) |
 | URL | `?token=<JWT>` | 部署在 Segma frontend 內時自動帶入(見下) |
 
 ## 部署進 Segma(iframe 模式)
@@ -181,7 +181,9 @@ Expected an array with maximum length 128, but got an array with length 152 inst
 | `EAGER_TOOLS` 內建清單(預設) | 35 | **27,262(−46.0%,每輪省 23,202)** |
 | `SEGMA_EAGER_TOOLS=none` | 1 | 187(−99.6%) |
 
-(35 = eager 34 個加上一個 `search_tools`。)
+(35 = eager 34 個加上一個 `search_tools`。2026-12-09 為 wavein/segma-frontend#1058 再加 4 個:
+`search_action_dataset_data`、`get_action_dataset_count`、`get_segment_count`、`get_metric_data`,
+以 o200k 估算每輪約多 1,320 tokens;上表沒有重新攔 request 實測。)
 
 再用**真的 gpt-4o** 跑同一個任務(建一個事件彙總標籤 + 一個用它的分群,查資料庫確認
 真的建出來),每個設定 3 次:
@@ -202,8 +204,13 @@ Expected an array with maximum length 128, but got an array with length 152 inst
 
 **這是延後,不是過濾。** 沒被列進 eager 的工具標上 `defer_loading=True`,schema 不隨
 每一輪送出,但 agent 仍然可以透過 `search_tools` 自己撈進來——能力一個都沒少。所以
-清單寫漏了不會壞掉,只是多花一輪去搜。也因此「不在清單裡」是預設:server 之後新增的
+清單寫漏了通常不會壞掉,只是多花一輪去搜。也因此「不在清單裡」是預設:server 之後新增的
 工具會自動落在延後那邊,而不是自動變成每輪都送。
+
+**例外**:一件事如果有一個「看起來能做」的工具在清單裡、真正該用的卻被延後,弱模型
+不會先去搜,而是用看得到的那個交出錯的答案(wavein/segma-frontend#1058:gpt-4o 讀
+一頁就說查無此人、把一頁的 `row_count` 當成總數)。`LOOKALIKE_TOOLS` 列出這些成對的
+工具,`test_lookalike_tools_bring_the_real_ones` 守著它們一起在清單裡。
 
 清單怎麼來的:對 `PROMPTS.md` + `streamlit_app.py` 的提示詞、`segma-mcp/demos/
 build-workflow.md`、以及 `examples/` 底下所有實錄 transcript 取聯集,也就是「文件明確
